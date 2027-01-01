@@ -351,6 +351,33 @@
     .confirm-new { border: none; background: transparent; color: var(--muted); }
     @media (prefers-reduced-motion: reduce) { .confirm-check circle, .confirm-check path { animation: none; stroke-dashoffset: 0; } }
 
+
+    /* ===== motion: curtain, card reveal, hover, marquee (from the reel) ===== */
+    @keyframes curtainUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    @keyframes curtainDown { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+    #curtain { position: fixed; inset: 0; z-index: 90; background: var(--brand-deep); transform: translateY(100%); pointer-events: none; }
+    #curtain.run { animation: curtainUp .28s cubic-bezier(.4,0,.2,1) forwards; }
+    #curtain.out { animation: curtainDown .3s cubic-bezier(.4,0,.2,1) forwards; }
+    @keyframes cardIn { from { opacity: 0; transform: scale(.94) translateY(10px); } to { opacity: 1; transform: none; } }
+    .confirm-card { animation: cardIn 1s cubic-bezier(.22,.61,.36,1) both; }
+    .item-card { transition: transform .28s cubic-bezier(.22,.61,.36,1), box-shadow .28s cubic-bezier(.22,.61,.36,1); }
+    .item-card:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(33,26,26,.13); }
+    .btn-qty, .whatsapp-btn, .cat-btn, .close-btn { transition: transform .25s cubic-bezier(.22,.61,.36,1), background-color .25s ease, box-shadow .25s ease; }
+    .btn-qty:active, .whatsapp-btn:active, .cat-btn:active, .close-btn:active { transform: scale(.96); }
+    .rv { opacity: 0; transform: translateY(18px); transition: opacity .55s cubic-bezier(.22,.61,.36,1), transform .55s cubic-bezier(.22,.61,.36,1); transition-delay: var(--d, 0ms); }
+    .rv.in { opacity: 1; transform: none; }
+    .marquee { overflow: hidden; background: #fff; border-bottom: 1px solid var(--line); }
+    .marquee-track { display: flex; align-items: center; gap: 26px; width: max-content; padding: 9px 0; animation: marq 26s linear infinite; }
+    .marquee-track span { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+    .marquee-track i { color: var(--primary); font-style: normal; }
+    @keyframes marq { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) {
+      #curtain { display: none; }
+      .confirm-card, .marquee-track { animation: none !important; }
+      .rv { opacity: 1; transform: none; transition: none; }
+      .item-card, .btn-qty, .whatsapp-btn, .cat-btn, .close-btn { transition: none; }
+      .item-card:hover { transform: none; }
+    }
     /* desktop: the menu breathes in two columns instead of one narrow strip */
     @media (min-width: 900px) {
       .menu-container {
@@ -386,12 +413,16 @@
     <button class="cat-btn" onclick="filterMenu('drinks', this)">مشروبات</button>
   </div>
 
+  <div class="marquee" aria-hidden="true"><div class="marquee-track"><span>برجر مشوي</span><i>·</i><span>شاورما</span><i>·</i><span>مقبلات</span><i>·</i><span>مشروبات</span><i>·</i><span>طلب مباشر على واتساب</span><i>·</i><span>برجر مشوي</span><i>·</i><span>شاورما</span><i>·</i><span>مقبلات</span><i>·</i><span>مشروبات</span><i>·</i><span>طلب مباشر على واتساب</span><i>·</i></div></div>
+
   <div class="menu-container" id="menu-list"></div>
 
   <footer>
     <p>نموذج تجريبي - تصميم فارس</p>
     <p>تم التصميم والتطوير بواسطة <strong>Fares Web</strong></p>
   </footer>
+
+  <div id="curtain" aria-hidden="true"></div>
 
   <!-- شريط السلة -->
   <div class="cart-bar" id="cart-bar" onclick="openCart()">
@@ -517,6 +548,30 @@
     let cart = {};
     let currentFilter = 'all';
 
+    const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const io = ('IntersectionObserver' in window) ? new IntersectionObserver(es => {
+      es.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.12 }) : null;
+    function reveal(el, i) {
+      if (!el) return;
+      if (reduceMotion()) { el.classList.add('in'); return; }
+      el.classList.add('rv');
+      el.style.setProperty('--d', Math.min(i * 70, 420) + 'ms');
+      if (io) io.observe(el); else el.classList.add('in');
+    }
+    function curtain(cb) {
+      const c = document.getElementById('curtain');
+      if (!c || reduceMotion()) { cb(); return; }
+      c.classList.remove('out');
+      c.classList.add('run');
+      setTimeout(() => {
+        cb();
+        c.classList.remove('run');
+        c.classList.add('out');
+        setTimeout(() => c.classList.remove('out'), 320);
+      }, 290);
+    }
+
     function renderMenu() {
       const container = document.getElementById('menu-list');
       container.innerHTML = '';
@@ -544,6 +599,8 @@
           </div>
         `;
       });
+
+      Array.prototype.forEach.call(container.children, (card, i) => reveal(card, i));
     }
 
     function filterMenu(cat, btn) {
@@ -667,7 +724,7 @@
       const url = `https://wa.me/${RESTAURANT_WHATSAPP}?text=${encodeURIComponent(msg)}`;
       lastOrder = { url, msg, total, rows };
       window.open(url, '_blank');
-      showConfirm();
+      curtain(showConfirm);
     }
 
     function showConfirm() {
