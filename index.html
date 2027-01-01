@@ -332,6 +332,25 @@
       gap: 8px;
     }
 
+    /* شاشة تأكيد الطلب */
+    #confirm-view[hidden], #cart-view[hidden] { display: none; }
+    .confirm-card { text-align: center; padding: 8px 0 4px; }
+    .confirm-check { width: 64px; height: 64px; margin: 4px auto 12px; }
+    .confirm-check svg { width: 100%; height: 100%; fill: none; stroke: #16a34a; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+    .confirm-check circle { stroke-dasharray: 151; stroke-dashoffset: 151; animation: cc-draw .5s ease forwards; }
+    .confirm-check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: cc-draw .35s .45s ease forwards; }
+    @keyframes cc-draw { to { stroke-dashoffset: 0; } }
+    .confirm-card h3 { font-size: 20px; margin-bottom: 6px; }
+    .confirm-sub { font-size: 13.5px; color: var(--muted); line-height: 1.7; margin-bottom: 14px; }
+    .confirm-recap { text-align: right; background: #faf7f6; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .confirm-recap div { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+    .confirm-recap span { color: var(--muted); }
+    .confirm-total { display: flex; justify-content: space-between; font-weight: 800; font-size: 17px; margin: 12px 0 16px; padding-top: 12px; border-top: 1px dashed var(--line); }
+    .confirm-reopen { display: flex; text-decoration: none; margin-bottom: 8px; }
+    .confirm-copy, .confirm-new { width: 100%; border: 1px solid var(--line); background: #fff; color: var(--text); padding: 12px; border-radius: 14px; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    .confirm-new { border: none; background: transparent; color: var(--muted); }
+    @media (prefers-reduced-motion: reduce) { .confirm-check circle, .confirm-check path { animation: none; stroke-dashoffset: 0; } }
+
     /* desktop: the menu breathes in two columns instead of one narrow strip */
     @media (min-width: 900px) {
       .menu-container {
@@ -391,6 +410,7 @@
         <button class="close-btn" onclick="closeCart()">×</button>
       </div>
 
+      <div id="cart-view">
       <div class="cart-list" id="cart-items-list"></div>
 
       <div class="form-group">
@@ -420,6 +440,22 @@
       <button class="whatsapp-btn" onclick="sendToWhatsApp()">
         📲 إرسال الطلب على واتساب
       </button>
+      </div>
+
+      <div id="confirm-view" hidden>
+        <div class="confirm-card">
+          <div class="confirm-check" aria-hidden="true">
+            <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+          </div>
+          <h3>طلبك اتجهز ✅</h3>
+          <p class="confirm-sub">فتحنا لك المسودة في واتساب. الطلب مش مؤكد غير لما تبعت الرسالة للمطعم.</p>
+          <div class="confirm-recap" id="confirm-recap"></div>
+          <div class="confirm-total"><span>الإجمالي</span><b id="confirm-total">0 ج.م</b></div>
+          <a class="whatsapp-btn confirm-reopen" id="confirm-reopen" href="#" target="_blank" rel="noopener noreferrer">افتح واتساب تاني</a>
+          <button class="confirm-copy" type="button" onclick="copyOrder()">انسخ تفاصيل الطلب</button>
+          <button class="confirm-new" type="button" onclick="startNewOrder()">اطلب من جديد</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -546,6 +582,7 @@
     }
 
     function openCart() {
+      resetCartView();
       const list = document.getElementById('cart-items-list');
       list.innerHTML = '';
       let total = 0;
@@ -569,6 +606,13 @@
 
     function closeCart() {
       document.getElementById('cart-modal').classList.remove('open');
+      resetCartView();
+    }
+
+    function resetCartView() {
+      document.getElementById('confirm-view').hidden = true;
+      document.getElementById('cart-view').hidden = false;
+      document.querySelector('.modal-header h3').innerText = '🧾 تفاصيل طلبك';
     }
 
     function toggleAddressLabel() {
@@ -587,24 +631,33 @@
       }
     }
 
-    function sendToWhatsApp() {
-      const type = document.getElementById('order-type').value;
-      const location = document.getElementById('customer-location').value.trim();
-      const notes = document.getElementById('order-notes').value.trim();
+    let lastOrder = null;
 
-      let msg = `*طلب جديد من المنيو الإلكتروني* 🧾\n`;
-      msg += `--------------------------\n`;
-
+    function orderSummary() {
+      const rows = [];
       let total = 0;
       for (const [id, qty] of Object.entries(cart)) {
         const item = menuItems.find(i => i.id == id);
         if (item) {
           const sub = item.price * qty;
           total += sub;
-          msg += `▪ ${qty} × ${item.name} = ${sub} ج.م\n`;
+          rows.push({ qty, name: item.name, sub });
         }
       }
+      return { rows, total };
+    }
 
+    function sendToWhatsApp() {
+      const type = document.getElementById('order-type').value;
+      const location = document.getElementById('customer-location').value.trim();
+      const notes = document.getElementById('order-notes').value.trim();
+      const { rows, total } = orderSummary();
+
+      if (!rows.length) { closeCart(); return; }
+
+      let msg = `*طلب جديد من المنيو الإلكتروني* 🧾\n`;
+      msg += `--------------------------\n`;
+      for (const r of rows) msg += `▪ ${r.qty} × ${r.name} = ${r.sub} ج.م\n`;
       msg += `--------------------------\n`;
       msg += `*الإجمالي:* ${total} ج.م\n`;
       msg += `*نوع الطلب:* ${type}\n`;
@@ -612,7 +665,54 @@
       if (notes) msg += `*ملاحظات:* ${notes}\n`;
 
       const url = `https://wa.me/${RESTAURANT_WHATSAPP}?text=${encodeURIComponent(msg)}`;
+      lastOrder = { url, msg, total, rows };
       window.open(url, '_blank');
+      showConfirm();
+    }
+
+    function showConfirm() {
+      if (!lastOrder) return;
+      document.getElementById('confirm-recap').innerHTML =
+        lastOrder.rows.map(r => `<div><span>${r.qty} × ${r.name}</span><b>${r.sub} ج.م</b></div>`).join('');
+      document.getElementById('confirm-total').innerText = `${lastOrder.total} ج.م`;
+      document.getElementById('confirm-reopen').href = lastOrder.url;
+      document.getElementById('cart-view').hidden = true;
+      document.getElementById('confirm-view').hidden = false;
+      document.querySelector('.modal-header h3').innerText = 'تم تجهيز الطلب';
+      document.querySelector('.modal-box').scrollTop = 0;
+    }
+
+    function copyOrder() {
+      if (!lastOrder) return;
+      const btn = document.querySelector('.confirm-copy');
+      const done = () => {
+        btn.innerText = 'اتنسخ ✓';
+        setTimeout(() => { btn.innerText = 'انسخ تفاصيل الطلب'; }, 1800);
+      };
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = lastOrder.msg;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastOrder.msg).then(done, fallback);
+      } else {
+        fallback();
+      }
+    }
+
+    function startNewOrder() {
+      cart = {};
+      lastOrder = null;
+      document.getElementById('order-notes').value = '';
+      closeCart();
+      updateCartBar();
+      renderMenu();
     }
 
     renderMenu();
